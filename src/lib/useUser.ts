@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { BusinessStatus, Profile, ProviderStatus } from "@/lib/types";
+import { hasDateOfBirth } from "@/lib/authActions";
 
 // Client hook: current auth user + their profile row, plus their provider
 // verification status (null if they're not a provider at all). `loading`
@@ -21,6 +22,13 @@ export function useUser() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(null);
   const [businessStatus, setBusinessStatus] = useState<BusinessStatus | null>(null);
+  // DOB gate state (H2, patch_v43 `account_dob`): true when the signed-in
+  // user has a DOB on file, false when they don't, null when signed out.
+  // Mirrors mobile useSession's hasDob/dobLoading. Fail-closed: a failed
+  // lookup reads as false (hasDateOfBirth), so the gate, not the app, is
+  // where that gets resolved.
+  const [hasDob, setHasDob] = useState<boolean | null>(null);
+  const [dobLoading, setDobLoading] = useState(true);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -33,7 +41,15 @@ export function useUser() {
       } = await supabase.auth.getUser();
       if (!active) return;
       setUser(user);
+      if (!user) {
+        setHasDob(null);
+        setDobLoading(false);
+      }
       if (user) {
+        const dob = await hasDateOfBirth(supabase, user.id);
+        if (!active) return;
+        setHasDob(dob);
+        setDobLoading(false);
         const { data } = await supabase
           .from("profiles")
           .select("*")
@@ -77,6 +93,18 @@ export function useUser() {
         setProfile(null);
         setProviderStatus(null);
         setBusinessStatus(null);
+        setHasDob(null);
+        setDobLoading(false);
+      } else {
+        // Signed in in place (e.g. the booking gate): re-read the DOB
+        // state so the gate sees this account, not the previous one.
+        setDobLoading(true);
+        void hasDateOfBirth(supabase, session.user.id).then((dob) => {
+          if (active) {
+            setHasDob(dob);
+            setDobLoading(false);
+          }
+        });
       }
     });
     return () => {
@@ -85,17 +113,17 @@ export function useUser() {
     };
   }, []);
 
-  return { user, profile, providerStatus, businessStatus, loading };
+  return { user, profile, providerStatus, businessStatus, hasDob, dobLoading, loading };
 }
 
 // Redirect to /signin if not authenticated (call inside a client page).
 export function useRequireAuth(nextPath: string) {
-  const { user, profile, providerStatus, businessStatus, loading } = useUser();
+  const { user, profile, providerStatus, businessStatus, hasDob, dobLoading, loading } = useUser();
   const router = useRouter();
   useEffect(() => {
     if (!loading && !user) {
       router.replace(`/signin?next=${encodeURIComponent(nextPath)}`);
     }
   }, [loading, user, nextPath, router]);
-  return { user, profile, providerStatus, businessStatus, loading };
+  return { user, profile, providerStatus, businessStatus, hasDob, dobLoading, loading };
 }

@@ -12,6 +12,7 @@ import { KIcon } from "@/components/kg/icons";
 import { Ava, EmptyK, Pill, Skel, Well } from "@/components/kg/parts";
 import { TrackMap } from "@/components/kg/TrackMap";
 import { ChatSheet } from "@/components/kg/ChatSheet";
+import { chatBlockedMessage, chatGate } from "@/lib/chatGate";
 import { ReportSheet } from "@/components/kg/ReportSheet";
 import { STATUS_PILL, jobRef, scheduleLabel, whenLabel } from "@/components/kg/job";
 import { fetchPublicPros } from "@/lib/providers";
@@ -374,6 +375,10 @@ function BookingContent() {
         jobId={jobId}
         userId={user.id}
         withName={pro?.full_name}
+        peerId={job.provider_id}
+        providerId={job.provider_id}
+        canSend={chatGate(job, user.id).canSend}
+        blockedNote={chatBlockedMessage(chatGate(job, user.id).reason)}
         onClose={() => setChat(false)}
       />
     ) : null;

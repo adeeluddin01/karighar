@@ -8,6 +8,7 @@ import { useRequireAuth } from "@/lib/useUser";
 import { AppShell } from "@/components/AppShell";
 import { useToast } from "@/components/Toast";
 import { JobChat } from "@/components/JobChat";
+import { chatBlockedMessage, chatGate } from "@/lib/chatGate";
 import { ProviderTracker } from "@/components/maps/ProviderTracker";
 import { TrackingMap } from "@/components/maps/TrackingMap";
 import { Directions } from "@/components/maps/JobsMapParts";
@@ -480,7 +481,13 @@ function ProJobDetailContent() {
                   messaged by the pro working for them.
                 </p>
               ) : (
-                <JobChat jobId={jobId} userId={user.id} />
+                <JobChat
+                  jobId={jobId}
+                  userId={user.id}
+                  peerId={job.customer_id}
+                  canSend={chatGate(job, user.id).canSend}
+                  blockedNote={chatBlockedMessage(chatGate(job, user.id).reason)}
+                />
               )}
             </Card>
           )}
