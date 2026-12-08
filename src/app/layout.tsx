@@ -5,6 +5,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 import { KIconSprite } from "@/components/kg/icons";
 import { LanguageProvider } from "@/lib/i18n";
+import { DobGate } from "@/components/DobGate";
 
 // The redesign's two faces: Urbanist for display (headings, money, stats),
 // Manrope for body text. Both variable, so every weight 400–800 is available
@@ -78,7 +79,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         <KIconSprite />
         <LanguageProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            {/* 18+ DOB gate (H2): signed-in customer/provider accounts
+                with no account_dob row are sent to /dob. */}
+            <DobGate />
+            {children}
+          </ToastProvider>
         </LanguageProvider>
       </body>
     </html>

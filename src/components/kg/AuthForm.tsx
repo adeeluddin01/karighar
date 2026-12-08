@@ -10,6 +10,8 @@ import {
   startGoogleOAuth,
 } from "@/lib/authActions";
 import { KIcon } from "@/components/kg/icons";
+import { DateField } from "@/components/kg/DateField";
+import { validateDob } from "@/lib/dob";
 import { LIMITS } from "@/lib/validate";
 
 /**
@@ -47,6 +49,7 @@ export function KAuthForm({
 }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [dob, setDob] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,9 +70,16 @@ export function KAuthForm({
     const supabase = createClient();
 
     if (mode === "signup") {
+      // 18+ gate (H2) before submit; signUpWithEmail checks again.
+      const dobCheck = validateDob(dob);
+      if (!dobCheck.ok) {
+        setError(dobCheck.error ?? "Enter a valid date of birth.");
+        setBusy(false);
+        return;
+      }
       const result = await signUpWithEmail(
         supabase,
-        { email, password, fullName, phone, asProvider },
+        { email, password, fullName, phone, dob, asProvider },
         onLeaveForAuth()
       );
       setBusy(false);
@@ -132,6 +142,18 @@ export function KAuthForm({
                 aria-label="Phone number"
               />
             </label>
+            {/* Calendar only, never a text input — see DateField.
+                TODO i18n: no auth.dob keys in web i18n yet. */}
+            <DateField
+              flat
+              icon="cal"
+              placeholder="Date of birth"
+              label="Date of birth"
+              value={dob}
+              onChange={setDob}
+              invalid={dob.length > 0 && !validateDob(dob).ok}
+            />
+            <small>You must be 18 or older to create an account.</small>
           </>
         )}
         <label className="in flat">

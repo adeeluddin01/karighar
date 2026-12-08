@@ -2105,6 +2105,53 @@
      comparatively new selector and an `overflow: hidden` body into the
      critical path of the one engine where scrolling is reported broken.
      Removed: no measured benefit, non-zero risk. */
+
+  /* ============================================================
+     Messages (inbox + thread) — P1 replica of the mobile app.
+     The bubbles, rows and composer are Tailwind over the shared
+     variables (components/kg/chatParts.tsx + chatViews.tsx) so the
+     desktop lane renders the same components; only the phone-only
+     layout lives here.
+     ============================================================ */
+
+  /* The thread column: below the TopBar, composer pinned to the
+     bottom, timeline scrolling between. No tab bar on this screen. */
+  .kg .kg-thread {
+    position: absolute;
+    top: calc(var(--sat) + 54px);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 18px calc(12px + var(--sab));
+  }
+
+  /* Five tabs (signed-in customer/provider, with Messages spliced in —
+     see components/messagesTab.ts) in a bar sized for four: tighten
+     the padding only when a fifth tab is actually present, so guest,
+     business and admin bars keep their exact current geometry. */
+  .kg .nav:has(> a:nth-child(5)) a {
+    padding: 0 13px;
+  }
+  .kg .nav:has(> a:nth-child(5)) a.on {
+    padding: 0 16px;
+  }
+
+  /* Unread dot on the Messages tab, matching the AlertsBell dot. */
+  .kg .nav a.kg-tab-dot {
+    position: relative;
+  }
+  .kg .nav a .ndot {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 9px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--act);
+    border: 2px solid var(--navbg);
+  }
 }
 
   /* RTL: forward-pointing icons (chevron, arrow) mirror, so "next" still

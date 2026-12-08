@@ -53,6 +53,19 @@ const STRINGS: Record<string, Entry> = {
   "nav:All Ratings": { en: "All Ratings", ur: "تمام ریٹنگز" },
   "nav:Become a Pro": { en: "Become a Pro", ur: "پرو بنیں" },
   "nav:Support": { en: "Support", ur: "مدد" },
+  // Messages tab (components/messagesTab.ts). The Urdu is this
+  // dictionary's own established word for messages (see
+  // settings.pushNotifDesc / profile.notificationsHint), reused rather
+  // than newly translated.
+  "nav:Messages": { en: "Messages", ur: "پیغامات" },
+
+  // TODO(i18n): the Messages inbox/thread strings have no Urdu yet.
+  // The mobile app ships them English-only, and machine-translating
+  // them here would invent copy nobody has reviewed — so they render
+  // in English in both languages (components/kg/chatViews.tsx,
+  // chatParts.tsx, lib/chatGate.ts) until a human translation lands.
+  // The Active/Past panes and Book-a-service button already reuse the
+  // translated bookings.* keys above.
 
   // ---- job status labels (JOB_STATUS_LABEL meanings) ----
   "status:created": { en: "Finding a pro", ur: "پرو تلاش جاری ہے" },

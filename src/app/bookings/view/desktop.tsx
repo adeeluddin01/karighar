@@ -15,6 +15,7 @@ import { useRequireAuth } from "@/lib/useUser";
 import { AppShell } from "@/components/AppShell";
 import { JobTimeline } from "@/components/JobTimeline";
 import { JobChat } from "@/components/JobChat";
+import { chatBlockedMessage, chatGate } from "@/lib/chatGate";
 import { TrackingMap } from "@/components/maps/TrackingMap";
 import { DisputeButton } from "@/components/DisputeButton";
 import { useToast } from "@/components/Toast";
@@ -428,7 +429,13 @@ function BookingDetailContent() {
               <h2 className="mb-2 flex items-center gap-2 text-base font-bold">
                 <Icon name="chat" size="sm" /> Messages
               </h2>
-              <JobChat jobId={jobId} userId={user.id} />
+              <JobChat
+                jobId={jobId}
+                userId={user.id}
+                peerId={job.provider_id}
+                canSend={chatGate(job, user.id).canSend}
+                blockedNote={chatBlockedMessage(chatGate(job, user.id).reason)}
+              />
             </Card>
           )}
         </div>

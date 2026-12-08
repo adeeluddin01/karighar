@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { KIcon, type KIconName } from "@/components/kg/icons";
-import { PHONE_NAV, isActive, roleOf } from "@/components/nav";
+import { isActive, roleOf } from "@/components/nav";
+import { phoneTabsForRole, useUnreadThreadCount } from "@/components/messagesTab";
 import { useLanguage } from "@/lib/i18n";
 import { useUser } from "@/lib/useUser";
 import { clsx } from "@/lib/clsx";
@@ -116,6 +117,11 @@ export function Cta({ children, className }: { children: React.ReactNode; classN
  * Role-aware, from the same PHONE_NAV that drives <BottomNav> on the
  * provider/admin pages: a provider looking at a customer screen gets their own
  * destinations, just as they get their own sidebar on desktop.
+ *
+ * The fifth tab, Messages, is spliced in by phoneTabsForRole (see
+ * components/messagesTab.ts) — nav.ts itself stays at four tabs per
+ * role, byte-diffable with the mobile app. Signed-in customer and
+ * provider only; the unread dot rides on that tab.
  */
 export function TabBar() {
   const pathname = usePathname();
@@ -123,22 +129,28 @@ export function TabBar() {
   const { user, profile, providerStatus, businessStatus } = useUser();
   // While the session resolves this reads as `guest`, whose tabs match the
   // customer set — so the common case never flickers.
-  const tabs = PHONE_NAV[roleOf(!!user, profile?.role, providerStatus, businessStatus)];
+  const role = roleOf(!!user, profile?.role, providerStatus, businessStatus);
+  const tabs = phoneTabsForRole(role);
+  const unread = useUnreadThreadCount(
+    user && (role === "customer" || role === "provider") ? user.id : null
+  );
 
   return (
     <nav className="nav" aria-label="Tabs">
       {tabs.map((t) => {
         const on = isActive(pathname, t.href);
+        const dot = t.href === "/messages" && unread > 0;
         return (
           <Link
             key={t.href}
             href={t.href}
-            className={clsx(on && "on")}
-            aria-label={tNav(t.label)}
+            className={clsx(on && "on", dot && "kg-tab-dot")}
+            aria-label={dot ? `${tNav(t.label)}, ${unread} unread` : tNav(t.label)}
             aria-current={on ? "page" : undefined}
           >
             <KIcon name={t.kicon} />
             <span>{tNav(t.label)}</span>
+            {dot && <i className="ndot" aria-hidden="true" />}
           </Link>
         );
       })}

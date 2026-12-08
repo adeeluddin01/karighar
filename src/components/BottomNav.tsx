@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/lib/useUser";
 import { Icon } from "@/components/Icon";
-import { PHONE_NAV, isActive, roleOf } from "@/components/nav";
+import { isActive, roleOf } from "@/components/nav";
+import { phoneTabsForRole, useUnreadThreadCount } from "@/components/messagesTab";
 import { useLanguage } from "@/lib/i18n";
 import { clsx } from "@/lib/clsx";
 
@@ -14,14 +15,20 @@ import { clsx } from "@/lib/clsx";
 // inner pill.
 //
 // Both bars read the same PHONE_NAV, so the tabs don't change shape when a
-// provider moves between a customer screen and their own area.
+// provider moves between a customer screen and their own area. The fifth
+// tab, Messages, is spliced in by phoneTabsForRole (components/
+// messagesTab.ts) so providers get it here too; nav.ts stays at four.
 export function BottomNav() {
   const { user, profile, providerStatus, businessStatus, loading } = useUser();
   const { tNav } = useLanguage();
   const pathname = usePathname();
+  const role = roleOf(!!user, profile?.role, providerStatus, businessStatus);
+  const unread = useUnreadThreadCount(
+    user && (role === "customer" || role === "provider") ? user.id : null
+  );
   if (loading) return null;
 
-  const tabs = PHONE_NAV[roleOf(!!user, profile?.role, providerStatus, businessStatus)];
+  const tabs = phoneTabsForRole(role);
 
   return (
     <nav
@@ -30,14 +37,15 @@ export function BottomNav() {
     >
       {tabs.map((t) => {
         const on = isActive(pathname, t.href);
+        const dot = t.href === "/messages" && unread > 0;
         return (
           <Link
             key={t.href}
             href={t.href}
-            aria-label={tNav(t.label)}
+            aria-label={dot ? `${tNav(t.label)}, ${unread} unread` : tNav(t.label)}
             aria-current={on ? "page" : undefined}
             className={clsx(
-              "inline-flex h-[54px] min-w-0 items-center gap-2 rounded-full text-sm font-extrabold",
+              "relative inline-flex h-[54px] min-w-0 items-center gap-2 rounded-full text-sm font-extrabold",
               on
                 ? "bg-[var(--navpill)] px-3.5 text-[var(--navfg)]"
                 : "px-3 text-foreground"
@@ -45,6 +53,12 @@ export function BottomNav() {
           >
             <Icon name={t.icon} size="lg" />
             {on && <span className="truncate">{tNav(t.label)}</span>}
+            {dot && (
+              <i
+                aria-hidden="true"
+                className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border-2 border-[var(--navbg)] bg-[var(--act)]"
+              />
+            )}
           </Link>
         );
       })}

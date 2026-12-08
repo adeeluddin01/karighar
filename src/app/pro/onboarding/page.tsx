@@ -26,6 +26,8 @@ import {
   type DocKind,
 } from "@/lib/verificationDoc";
 import { CameraCapture, CapturedDoc } from "@/components/CameraCapture";
+import { DateField } from "@/components/kg/DateField";
+import { isAdultDob } from "@/lib/dob";
 
 export default function ProviderOnboardingPage() {
   const { user, loading } = useRequireAuth("/pro/onboarding");
@@ -35,6 +37,8 @@ export default function ProviderOnboardingPage() {
   const [existing, setExisting] = useState<Provider | null>(null);
   const [bio, setBio] = useState("");
   const [cnic, setCnic] = useState("");
+  // H2: 18+ gate, same store as customer signup (account_dob, patch_v43).
+  const [dob, setDob] = useState("");
   const [selectedCats, setSelectedCats] = useState<string[]>([]);
   const [areas, setAreas] = useState<string[]>([]);
   const [cnicFront, setCnicFront] = useState<File | null>(null);
@@ -49,10 +53,14 @@ export default function ProviderOnboardingPage() {
     if (!user) return;
     const supabase = createClient();
     (async () => {
-      const [{ data: catData }, { data: prov }] = await Promise.all([
+      const [{ data: catData }, { data: prov }, { data: dobRow }] = await Promise.all([
         supabase.from("service_categories").select("*").eq("is_active", true).order("sort_order"),
         supabase.from("providers").select("*").eq("profile_id", user.id).maybeSingle(),
+        // A DOB from customer signup already satisfies the 18+ gate —
+        // prefill it so re-submitting onboarding is a no-op upsert.
+        supabase.from("account_dob").select("dob").eq("profile_id", user.id).maybeSingle(),
       ]);
+      if (dobRow) setDob((dobRow as { dob: string }).dob ?? "");
       setCats((catData as ServiceCategory[]) || []);
       if (prov) {
         const p = prov as Provider;
@@ -101,6 +109,10 @@ export default function ProviderOnboardingPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
+    if (!isAdultDob(dob)) {
+      setError("You must be 18 or older to work as a Pro. Enter your date of birth.");
+      return;
+    }
     if (selectedCats.length === 0) {
       setError("Pick at least one service you offer.");
       return;
@@ -121,6 +133,18 @@ export default function ProviderOnboardingPage() {
     setError(null);
     setWarn(null);
     const supabase = createClient();
+
+    // The DOB is recorded the same way customer signup records it
+    // (patch_v43 account_dob). A failure here aborts before any profile
+    // write, so an account can never be submitted without a valid 18+ DOB.
+    const { error: dobErr } = await supabase
+      .from("account_dob")
+      .upsert({ profile_id: user.id, dob: dob.trim() }, { onConflict: "profile_id" });
+    if (dobErr) {
+      setError(dobErr.message);
+      setBusy(false);
+      return;
+    }
 
     await supabase.from("profiles").update({ role: "provider" }).eq("id", user.id);
 
@@ -224,6 +248,18 @@ export default function ProviderOnboardingPage() {
             ))}
           </div>
         </div>
+
+        {/* Calendar, not a text input — the same control as signup and
+            the /dob gate. */}
+        <Field label="Date of birth" hint="You must be 18 or older to work as a Pro.">
+          <DateField
+            placeholder="Date of birth"
+            label="Date of birth"
+            value={dob}
+            onChange={setDob}
+            invalid={dob.length > 0 && !isAdultDob(dob)}
+          />
+        </Field>
 
         <Field label="CNIC number">
           <Input

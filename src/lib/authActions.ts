@@ -8,6 +8,7 @@ import {
   validatePhone,
 } from "./validate";
 import { authRedirect } from "./siteUrl";
+import { validateDob } from "./dob";
 
 /* ============================================================
    The auth calls, in one place.
@@ -24,6 +25,8 @@ export type SignUpInput = {
   password: string;
   fullName: string;
   phone: string;
+  /** YYYY-MM-DD. 18+ gate (compliance H2): validated here and in the form. */
+  dob: string;
   asProvider?: boolean;
 };
 
@@ -57,6 +60,13 @@ export async function signUpWithEmail(
   // and the in-booking gate) and they had already drifted apart once. The
   // password rule in particular existed only as `minLength` on the input,
   // which nothing but a real form submit honours.
+  // 18+ gate (H2): checked here as well as in the forms, so every caller
+  // enforces the same rule (mirrors mobile signUpWithEmail).
+  const dobCheck = validateDob(input.dob);
+  if (!dobCheck.ok) {
+    return { kind: "error", message: dobCheck.error ?? "Enter a valid date of birth." };
+  }
+
   const bad = firstError(
     validateName(input.fullName),
     validatePhone(input.phone),
@@ -81,7 +91,14 @@ export async function signUpWithEmail(
     password: input.password,
     options: {
       emailRedirectTo: authRedirect(next),
-      data: { full_name: input.fullName.trim(), phone: normPhone, role },
+      // `dob` travels in metadata so handle_new_user() (patch_v43) can
+      // store it in `account_dob` when the account is created — with
+      // email confirmation on there is no session yet, so no client
+      // write can do it. NOTE: v43 stores the date of birth in the
+      // `account_dob` satellite table (profile_id, dob), NOT as a
+      // column on `profiles` — a job peer reads the whole profiles
+      // row, and a date of birth must never travel with it.
+      data: { full_name: input.fullName.trim(), phone: normPhone, role, dob: input.dob.trim() },
     },
   });
 
@@ -99,7 +116,57 @@ export async function signUpWithEmail(
     .update({ full_name: input.fullName.trim(), phone: normPhone, role })
     .eq("id", data.session.user.id);
 
+  // Signed in straight away (confirmation disabled). The trigger has
+  // already written the DOB, but store it explicitly as well — and
+  // surface a failure honestly instead of silently skipping it: the
+  // account exists, but the DOB gate will ask for it again on sign-in.
+  const dobError = await saveDateOfBirth(supabase, data.session.user.id, input.dob.trim());
+  if (dobError) {
+    return {
+      kind: "error",
+      message: `Your account was created but we couldn't save your date of birth (${dobError}). Sign in and you'll be asked for it again.`,
+    };
+  }
+
   return { kind: "session", userId: data.session.user.id };
+}
+
+/**
+ * Whether this account already has a date of birth on file (patch_v43).
+ * Google signups arrive with none — the DOB gate sends them to /dob to
+ * fill it in before they land anywhere. Fail-closed like mobile: a
+ * missing table / failed lookup reads as "no DOB".
+ */
+export async function hasDateOfBirth(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("account_dob")
+    .select("profile_id")
+    .eq("profile_id", userId)
+    .maybeSingle();
+  return !!data;
+}
+
+/**
+ * Store a user's date of birth (patch_v43 `account_dob`, owner/admin
+ * only). Used on the signed-in paths — email signup above, and the /dob
+ * gate screen Google signups go through, since OAuth collects no date
+ * of birth at all. Returns an error sentence, or null. A failure is
+ * returned, never swallowed.
+ */
+export async function saveDateOfBirth(
+  supabase: SupabaseClient,
+  userId: string,
+  dob: string
+): Promise<string | null> {
+  const check = validateDob(dob);
+  if (!check.ok) return check.error ?? "Enter a valid date of birth.";
+  const { error } = await supabase
+    .from("account_dob")
+    .upsert({ profile_id: userId, dob: dob.trim() }, { onConflict: "profile_id" });
+  return error ? error.message : null;
 }
 
 export async function signInWithEmail(

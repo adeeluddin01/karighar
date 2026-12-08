@@ -1,86 +1,107 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { Button, Input } from "@/components/ui";
+import Link from "next/link";
+import { useState } from "react";
+
 import { Icon } from "@/components/Icon";
-import { clsx } from "@/lib/clsx";
-import { LIMITS } from "@/lib/validate";
+import {
+  ChatComposer,
+  ChatSafetyRow,
+  ChatSafetySheets,
+  ChatTimeline,
+  type SafetyState,
+} from "@/components/kg/chatViews";
+import { useJobChat } from "@/lib/useJobChat";
 
-type Message = { id: string; job_id: string; sender_id: string; text: string; created_at: string };
+/**
+ * Realtime chat between customer and provider, scoped to a job — the
+ * desktop job panel (booking view and pro job view).
+ *
+ * Same engine as the Messages thread and the phone <ChatSheet>:
+ * useJobChat, so photos, interleaved reviews and Report/Block behave
+ * identically on every surface. Report/Block needs `peerId` from the
+ * caller — the customer on the pro's screen, the pro on the
+ * customer's — without it there is nobody to report and the row hides.
+ *
+ * No edit/delete for messages: chat is send-only, by design.
+ */
+export function JobChat({
+  jobId,
+  userId,
+  peerId,
+  peerName,
+  canSend = true,
+  blockedNote,
+}: {
+  jobId: string;
+  userId: string;
+  /** The other party's profile id — the report/block target. */
+  peerId?: string | null;
+  peerName?: string | null;
+  /** False once the job is over: history stays, the composer goes. */
+  canSend?: boolean;
+  /** Why the composer is closed (chatGate's sentence), when it is. */
+  blockedNote?: string | null;
+}) {
+  const chat = useJobChat({ jobId, meId: userId, peerId });
+  const [safety, setSafety] = useState<SafetyState>(null);
+  const [reportMessageId, setReportMessageId] = useState<string | null>(null);
 
-// Realtime chat between customer and provider, scoped to a job.
-export function JobChat({ jobId, userId }: { jobId: string; userId: string }) {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [text, setText] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const supabase = createClient();
-    (async () => {
-      const { data } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("job_id", jobId)
-        .order("created_at");
-      setMessages((data as Message[]) || []);
-    })();
-
-    const channel = supabase
-      .channel(`messages:${jobId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `job_id=eq.${jobId}` },
-        (payload) => setMessages((prev) => [...prev, payload.new as Message])
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [jobId]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const body = text.trim();
-    if (!body) return;
-    setText("");
-    await createClient().from("messages").insert({ job_id: jobId, sender_id: userId, text: body });
+  function openReport(messageId: string | null) {
+    if (!peerId) return;
+    setReportMessageId(messageId);
+    setSafety("report");
   }
 
   return (
     <div className="flex h-80 flex-col">
-      <div className="chat flex-1">
-        {messages.length === 0 && (
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            No messages yet. Say hello 👋
-          </p>
-        )}
-        {messages.map((m) => (
-          <div key={m.id} className={clsx("msg", m.sender_id === userId ? "me" : "them")}>
-            {m.text}
-          </div>
-        ))}
-        <div ref={bottomRef} />
+      <div className="flex justify-end">
+        <Link
+          href={`/messages/view/?job=${encodeURIComponent(jobId)}`}
+          className="text-xs font-bold text-[var(--brand-fg)]"
+        >
+          Open full conversation
+        </Link>
       </div>
-      <form onSubmit={send} className="mt-3 flex items-center gap-2">
-        <Input
-          className="flex-1"
-          maxLength={LIMITS.messageText}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Type a message…"
-          autoComplete="off"
-          aria-label="Message"
+
+      <ChatTimeline
+        chat={chat}
+        meId={userId}
+        peerName={peerName ?? null}
+        peerId={peerId}
+        onReportMessage={(id) => openReport(id)}
+      />
+
+      {chat.blockedByMe && (
+        <p className="mb-2 flex items-start gap-3 rounded-[var(--r-sm)] bg-[var(--warn-tint)] px-4 py-3 text-xs text-[var(--ink-2)]">
+          <Icon name="shield" size="sm" className="mt-0.5 flex-none text-[var(--warn)]" />
+          You blocked {peerName ?? "this person"} on this job — their messages are hidden.
+        </p>
+      )}
+
+      {canSend ? (
+        <ChatComposer chat={chat} peerName={peerName} />
+      ) : blockedNote ? (
+        <p className="flex items-start gap-3 rounded-[var(--r-sm)] bg-[var(--warn-tint)] px-4 py-3 text-xs text-[var(--ink-2)]">
+          <Icon name="shield" size="sm" className="mt-0.5 flex-none text-[var(--warn)]" />
+          {blockedNote}
+        </p>
+      ) : null}
+
+      {peerId && (
+        <ChatSafetyRow
+          chat={chat}
+          onReport={() => openReport(null)}
+          onBlock={() => setSafety("block")}
         />
-        <Button type="submit" round aria-label="Send">
-          <Icon name="send" size="sm" />
-        </Button>
-      </form>
+      )}
+
+      <ChatSafetySheets
+        chat={chat}
+        safety={safety}
+        setSafety={setSafety}
+        reportMessageId={reportMessageId}
+      />
     </div>
   );
 }

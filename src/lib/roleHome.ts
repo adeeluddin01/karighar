@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ROLE_HOME, roleOf } from "@/components/nav";
+import { hasDateOfBirth } from "./authActions";
 
 /**
  * Where to send someone straight after they sign in.
@@ -9,6 +10,34 @@ import { ROLE_HOME, roleOf } from "@/components/nav";
  * rather than bouncing off the customer Home via <RoleRoute>.
  */
 export async function resolveSignInDest(
+  supabase: SupabaseClient,
+  userId: string,
+  next = "/"
+): Promise<string> {
+  const dest = await resolveRoleDest(supabase, userId, next);
+
+  // 18+ gate (H2): Google signups collect no date of birth, and accounts
+  // created before the gate have none either — send them to /dob first,
+  // with the real destination preserved. Admin/business are out of scope.
+  // (DobGate in the root layout is the second enforcement point for
+  // anyone who reaches a screen without passing through here.)
+  if (dest.startsWith("/dob") || dest.startsWith("/admin") || dest.startsWith("/business/") || dest === "/business") {
+    return dest;
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+  const role = (profile as { role?: string } | null)?.role;
+  if (role === "admin" || role === "business") return dest;
+  if (!(await hasDateOfBirth(supabase, userId))) {
+    return `/dob/?next=${encodeURIComponent(dest)}`;
+  }
+  return dest;
+}
+
+async function resolveRoleDest(
   supabase: SupabaseClient,
   userId: string,
   next = "/"

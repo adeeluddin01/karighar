@@ -11,6 +11,8 @@ import {
 import { Modal } from "@/components/Modal";
 import { Button, Field, Input, Tabs } from "@/components/ui";
 import { LIMITS } from "@/lib/validate";
+import { DateField } from "@/components/kg/DateField";
+import { validateDob } from "@/lib/dob";
 
 type Mode = "signin" | "signup";
 
@@ -45,6 +47,7 @@ export function AuthGateModal({
   const [mode, setMode] = useState<Mode>("signin");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [dob, setDob] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,12 +68,19 @@ export function AuthGateModal({
     const supabase = createClient();
 
     if (mode === "signup") {
+      // 18+ gate (H2) before submit; signUpWithEmail checks again.
+      const dobCheck = validateDob(dob);
+      if (!dobCheck.ok) {
+        setError(dobCheck.error ?? "Enter a valid date of birth.");
+        setBusy(false);
+        return;
+      }
       // `onLeaveForAuth` stashes the caller's draft and returns where to come
       // back to — needed here too, because a confirmation email takes the
       // user away from this page just as OAuth does.
       const result = await signUpWithEmail(
         supabase,
-        { email, password, fullName, phone },
+        { email, password, fullName, phone, dob },
         onLeaveForAuth()
       );
       setBusy(false);
@@ -155,6 +165,16 @@ export function AuthGateModal({
                 inputMode="tel"
                 autoComplete="tel"
                 maxLength={18}
+              />
+            </Field>
+            {/* Calendar only, never a text input — see DateField. */}
+            <Field label="Date of birth" hint="You must be 18 or older to create an account.">
+              <DateField
+                placeholder="Date of birth"
+                label="Date of birth"
+                value={dob}
+                onChange={setDob}
+                invalid={dob.length > 0 && !validateDob(dob).ok}
               />
             </Field>
           </>
