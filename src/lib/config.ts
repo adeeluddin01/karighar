@@ -6,6 +6,6 @@ export const BRAND = {
   domain: "thekarighar.com",
   siteUrl: "https://thekarighar.com",
   supportEmail: "support@thekarighar.com", // TODO: confirm real inbox
-  supportWhatsApp: "+92 300 0000000", // TODO: real number
-  supportWhatsAppLink: "https://wa.me/920000000000", // TODO: real number
+  supportWhatsApp: "+92 311 7277857",
+  supportWhatsAppLink: "https://wa.me/923117277857",
 };
