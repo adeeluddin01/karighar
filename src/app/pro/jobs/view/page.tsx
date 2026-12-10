@@ -39,6 +39,7 @@ import {
 } from "@/lib/types";
 import { LIMITS, firstError, validateAmount, validateFreeText } from "@/lib/validate";
 import { dbErrorMessage } from "@/lib/dbErrors";
+import { canCancelBy } from "@/lib/jobFlow";
 
 // What the provider can do next at each stage.
 const NEXT: Partial<Record<JobStatus, { to: JobStatus; label: string }>> = {
@@ -603,9 +604,10 @@ function ProJobDetailContent() {
             </Card>
           )}
 
-          {/* Pro cancel: the state machine allows cancel through in_progress,
-              but the pro had no cancel control at all. */}
-          {["assigned", "en_route", "arrived", "in_progress"].includes(job.status) && (
+          {/* Pro cancel, owner rule (lib/jobFlow canCancelBy): provider may
+              cancel before setting off and once arrived, but NOT while
+              en_route ("On my way") and not once work is in progress. */}
+          {canCancelBy(job.status, "provider") && (
             <>
               {showCancel ? (
                 <Card>

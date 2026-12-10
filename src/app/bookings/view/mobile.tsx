@@ -25,7 +25,7 @@ import {
 import { formatPKR } from "@/lib/money";
 import { JOB_STATUS_LABEL, type Bid, type Job, type Profile } from "@/lib/types";
 import { clsx } from "@/lib/clsx";
-import { rebookHref } from "@/lib/jobFlow";
+import { canCancelBy, rebookHref } from "@/lib/jobFlow";
 import { dbErrorMessage } from "@/lib/dbErrors";
 import { LIMITS } from "@/lib/validate";
 
@@ -612,9 +612,14 @@ function BookingContent() {
           </div>
 
           <div className="row-links">
-            <button type="button" className="link mute" onClick={() => setCancelling(true)}>
-              Cancel booking
-            </button>
+            {/* Owner cancel rule: customer may cancel while the pro is
+                en_route, but not once arrived, and neither side once work
+                is in progress — see canCancelBy in lib/jobFlow. */}
+            {canCancelBy(job.status, "customer") && (
+              <button type="button" className="link mute" onClick={() => setCancelling(true)}>
+                Cancel booking
+              </button>
+            )}
             <button type="button" className="link mute" onClick={() => setReport(true)}>
               <KIcon name="alert" xs />
               Report an issue
