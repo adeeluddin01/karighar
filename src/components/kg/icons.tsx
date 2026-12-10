@@ -193,6 +193,19 @@ export function KIcon({
   return (
     <svg
       className={["i", `i-${name}`, xs && "xs", className].filter(Boolean).join(" ")}
+      // Intrinsic size + stroke, so the icon is correct even outside the
+      // phone lane's `.kg` scope (desktop /dob, sign-up, auth modal, pro
+      // onboarding render DateField/CalendarSheet with no `.kg` ancestor,
+      // where an unsized <svg> falls back to the browser's 300x150 default
+      // and the glyphs render huge and filled). The `.kg .i` rules in
+      // karighar-mobile.css still override these where they apply.
+      width={xs ? 14 : 20}
+      height={xs ? 14 : 20}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
