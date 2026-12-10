@@ -37,7 +37,7 @@ import {
 import { fetchPublicPros } from "@/lib/providers";
 import { JOB_STATUS_LABEL, type Job, type Bid, type Profile } from "@/lib/types";
 import { clsx } from "@/lib/clsx";
-import { rebookHref } from "@/lib/jobFlow";
+import { canCancelBy, rebookHref } from "@/lib/jobFlow";
 import { dbErrorMessage } from "@/lib/dbErrors";
 import { LIMITS } from "@/lib/validate";
 
@@ -315,9 +315,9 @@ function BookingDetailContent() {
     );
   }
 
-  const canCancel = ["created", "bidding", "assigned", "en_route", "arrived", "in_progress"].includes(
-    job.status,
-  );
+  // Owner cancel rule (lib/jobFlow canCancelBy): customer may cancel while
+  // the pro is en_route, not once arrived, neither side in_progress.
+  const canCancel = canCancelBy(job.status, "customer");
   const canUnassign = job.status === "assigned" && !!job.provider_id;
   const canReview = job.status === "paid" && !hasReview && job.provider_id;
   const awaitingPayment = job.status === "completed";
